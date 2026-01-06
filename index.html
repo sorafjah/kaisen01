@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>理科実験室：電気回路シミュレーター</title>
+    <style>
+        :root {
+            --bg-color: #f0f4f8;
+            --panel-bg: #ffffff;
+            --border-color: #cbd5e0;
+            --primary-color: #3182ce;
+            --accent-color: #e53e3e;
+            --grid-line: #e2e8f0;
+            --cell-size: 60px;
+        }
+
+        body {
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: #2d3748;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 1rem;
+            text-align: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 { margin: 0; font-size: 1.2rem; }
+        
+        .instructions { font-size: 0.8rem; opacity: 0.9; }
+
+        /* メインレイアウト */
+        .container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* 左側：部品パレット */
+        .palette {
+            width: 200px;
+            background-color: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 1rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+        }
+
+        .palette h2 {
+            font-size: 1rem;
+            margin-top: 0;
+            border-bottom: 2px solid var(--primary-color);
+            padding-bottom: 0.5rem;
+        }
+
+        .component-item {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: white;
+        }
+
+        .component-item:hover {
+            background-color: #ebf8ff;
+            transform: translateX(5px);
+            border-color: var(--primary-color);
+        }
+
+        .component-item.selected {
+            background-color: #bee3f8;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 2px var(--primary-color);
+        }
+
+        .icon-box {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-right: 10px;
+        }
+
+        /* 右側：回路作成ボード */
+        .board-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #fafafa;
+            position: relative;
+        }
+
+        .controls {
+            margin-bottom: 1rem;
+            display: flex;
+            gap: 1rem;
+        }
+
+        button.btn-primary {
+            background-color: #48bb78;
+            color: white;
+            border: none;
+            padding: 0.8rem 2rem;
+            border-radius: 30px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.1s;
+        }
+
+        button.btn-primary:active { transform: scale(0.95); }
+        
+        button.btn-danger {
+            background-color: #e53e3e;
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        /* グリッドボード */
+        #circuit-board {
+            display: grid;
+            /* JSで動的に設定 */
+            background-color: white;
+            border: 2px solid #333;
+            box-shadow: 0 10px 15px rgba(0,0,0,0.1);
+            user-select: none;
+        }
+
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            border: 1px solid var(--grid-line);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .cell:hover { background-color: #f7fafc; }
+
+        /* 部品の描画（SVGなど） */
+        .component-svg {
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        /* 豆電球の光る表現 */
+        .glow-effect {
+            filter: drop-shadow(0 0 0px yellow);
+            transition: filter 0.3s;
+        }
+        
+        /* アラート表示エリア */
+        #message-area {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            font-weight: bold;
+            display: none;
+            z-index: 100;
+            text-align: center;
+            border-left: 5px solid #333;
+        }
+        #message-area.error { border-left-color: #e53e3e; color: #c53030; }
+        #message-area.success { border-left-color: #48bb78; color: #2f855a; }
+
+        /* 火花アニメーション */
+        @keyframes spark {
+            0% { transform: scale(0); opacity: 1; }
+            50% { transform: scale(1.5); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        
+        .spark-effect {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, #ffff00 10%, #ff0000 60%, transparent 70%);
+            z-index: 10;
+            pointer-events: none;
+            animation: spark 0.3s ease-out forwards;
+        }
+
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>理科：電気回路シミュレーター</h1>
+    <div class="instructions">部品を選んでグリッドをクリック。クリックで回転/削除。「通電チェック」で実験開始！</div>
+</header>
+
+<div class="container">
+    <!-- 部品パレット -->
+    <div class="palette">
+        <h2>部品パレット</h2>
+        
+        <div class="component-item selected" onclick="selectTool('wire')">
+            <div class="icon-box"><svg viewBox="0 0 40 40" width="30" height="30"><line x1="0" y1="20" x2="40" y2="20" stroke="black" stroke-width="3"/></svg></div>
+            <span>導線 (Wire)</span>
+        </div>
+
+        <div class="component-item" onclick="selectTool('battery')">
+            <div class="icon-box">
+                <svg viewBox="0 0 40 40" width="30" height="30">
+                    <line x1="0" y1="20" x2="18" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="22" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="18" y1="10" x2="18" y2="30" stroke="black" stroke-width="2"/>
+                    <line x1="22" y1="5" x2="22" y2="35" stroke="black" stroke-width="4"/>
+                    <text x="5" y="15" font-size="10">+</text>
+                </svg>
+            </div>
+            <span>電源 (電池)</span>
+        </div>
+
+        <div class="component-item" onclick="selectTool('bulb')">
+            <div class="icon-box">
+                <svg viewBox="0 0 40 40" width="30" height="30">
+                    <circle cx="20" cy="20" r="10" stroke="black" stroke-width="2" fill="none"/>
+                    <line x1="13" y1="13" x2="27" y2="27" stroke="black" stroke-width="2"/>
+                    <line x1="27" y1="13" x2="13" y2="27" stroke="black" stroke-width="2"/>
+                    <line x1="0" y1="20" x2="10" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="30" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                </svg>
+            </div>
+            <span>豆電球</span>
+        </div>
+
+        <div class="component-item" onclick="selectTool('resistor')">
+            <div class="icon-box">
+                <svg viewBox="0 0 40 40" width="30" height="30">
+                    <polyline points="0,20 10,20 12,10 16,30 20,10 24,30 28,10 30,20 40,20" stroke="black" stroke-width="2" fill="none"/>
+                </svg>
+            </div>
+            <span>抵抗器</span>
+        </div>
+
+        <div class="component-item" onclick="selectTool('switch')">
+            <div class="icon-box">
+                <svg viewBox="0 0 40 40" width="30" height="30">
+                    <line x1="0" y1="20" x2="12" y2="20" stroke="black" stroke-width="2"/>
+                    <circle cx="12" cy="20" r="2" fill="black"/>
+                    <line x1="12" y1="20" x2="28" y2="10" stroke="black" stroke-width="2"/>
+                    <circle cx="28" cy="20" r="2" fill="black"/>
+                    <line x1="28" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                </svg>
+            </div>
+            <span>スイッチ</span>
+        </div>
+
+        <div class="component-item" onclick="selectTool('ammeter')">
+            <div class="icon-box">
+                <svg viewBox="0 0 40 40" width="30" height="30">
+                    <circle cx="20" cy="20" r="12" stroke="black" stroke-width="2" fill="none"/>
+                    <text x="20" y="25" text-anchor="middle" font-weight="bold" font-size="14">A</text>
+                    <line x1="0" y1="20" x2="8" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="32" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                </svg>
+            </div>
+            <span>電流計</span>
+        </div>
+
+        <div class="component-item" onclick="selectTool('voltmeter')">
+            <div class="icon-box">
+                <svg viewBox="0 0 40 40" width="30" height="30">
+                    <circle cx="20" cy="20" r="12" stroke="black" stroke-width="2" fill="none"/>
+                    <text x="20" y="25" text-anchor="middle" font-weight="bold" font-size="14">V</text>
+                    <line x1="0" y1="20" x2="8" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="32" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                </svg>
+            </div>
+            <span>電圧計</span>
+        </div>
+
+        <div class="component-item" onclick="selectTool('eraser')">
+            <div class="icon-box" style="font-size:20px;">🗑️</div>
+            <span>消しゴム</span>
+        </div>
+    </div>
+
+    <!-- 右側：メインエリア -->
+    <div class="board-area">
+        <div id="message-area"></div>
+
+        <div class="controls">
+            <button class="btn-primary" onclick="runSimulation()">⚡ 通電チェック</button>
+            <button class="btn-danger" onclick="resetBoard()">全てクリア</button>
+        </div>
+
+        <div id="circuit-board">
+            <!-- グリッドセルはJSで生成 -->
+        </div>
+    </div>
+</div>
+
+<script>
+    /* * 定数・設定
+     */
+    const GRID_W = 12;
+    const GRID_H = 10;
+    const CELL_SIZE = 60; // CSSと合わせる
+    
+    // 部品の種類定義
+    const COMPONENTS = {
+        EMPTY: 0,
+        WIRE: 1,
+        BATTERY: 2,
+        BULB: 3,
+        RESISTOR: 4,
+        SWITCH: 5,
+        AMMETER: 6,
+        VOLTMETER: 7
+    };
+
+    /* * アプリケーションの状態管理 
+     */
+    let currentTool = 'wire';
+    // ボードデータ: 各セルは { type, rotation (0-3), state (on/off/value) } を持つ
+    let board = [];
+
+    // 初期化処理
+    function init() {
+        const boardEl = document.getElementById('circuit-board');
+        boardEl.style.gridTemplateColumns = `repeat(${GRID_W}, ${CELL_SIZE}px)`;
+        boardEl.style.gridTemplateRows = `repeat(${GRID_H}, ${CELL_SIZE}px)`;
+
+        // データ初期化
+        for(let y=0; y<GRID_H; y++) {
+            let row = [];
+            for(let x=0; x<GRID_W; x++) {
+                row.push({ type: COMPONENTS.EMPTY, rotation: 0, connected: false });
+            }
+            board.push(row);
+        }
+        renderGrid();
+    }
+
+    /*
+     * ツール選択
+     */
+    function selectTool(toolName) {
+        currentTool = toolName;
+        // UI選択状態の更新
+        document.querySelectorAll('.component-item').forEach(el => el.classList.remove('selected'));
+        event.currentTarget.classList.add('selected');
+        
+        // メッセージクリア
+        hideMessage();
+    }
+
+    /*
+     * グリッド描画・操作
+     */
+    function renderGrid() {
+        const boardEl = document.getElementById('circuit-board');
+        boardEl.innerHTML = '';
+
+        for(let y=0; y<GRID_H; y++) {
+            for(let x=0; x<GRID_W; x++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.onclick = () => handleCellClick(x, y);
+                
+                const data = board[y][x];
+                if (data.type !== COMPONENTS.EMPTY) {
+                    cell.innerHTML = getComponentSVG(data, x, y);
+                }
+                
+                // 火花エフェクト（エラー時）
+                if (data.error) {
+                    const spark = document.createElement('div');
+                    spark.className = 'spark-effect';
+                    cell.appendChild(spark);
+                }
+
+                // 計測値表示（シミュレーション時）
+                if (data.valueText) {
+                    const label = document.createElement('div');
+                    label.style.position = 'absolute';
+                    label.style.bottom = '2px';
+                    label.style.fontSize = '10px';
+                    label.style.background = 'rgba(255,255,255,0.8)';
+                    label.style.padding = '0 2px';
+                    label.innerText = data.valueText;
+                    cell.appendChild(label);
+                }
+
+                boardEl.appendChild(cell);
+            }
+        }
+    }
+
+    function handleCellClick(x, y) {
+        const cell = board[y][x];
+        hideMessage();
+
+        if (currentTool === 'eraser') {
+            board[y][x] = { type: COMPONENTS.EMPTY, rotation: 0 };
+        } else {
+            // 同じツールで既に部品がある場合は回転、違う部品なら置き換え
+            const toolType = getComponentTypeFromName(currentTool);
+            if (cell.type === toolType) {
+                cell.rotation = (cell.rotation + 1) % 4; // 0, 1, 2, 3 (0度, 90度...)
+            } else {
+                board[y][x] = { type: toolType, rotation: 0 };
+            }
+        }
+        
+        // シミュレーション結果をリセット
+        resetSimulationState();
+        renderGrid();
+    }
+
+    function getComponentTypeFromName(name) {
+        switch(name) {
+            case 'wire': return COMPONENTS.WIRE;
+            case 'battery': return COMPONENTS.BATTERY;
+            case 'bulb': return COMPONENTS.BULB;
+            case 'resistor': return COMPONENTS.RESISTOR;
+            case 'switch': return COMPONENTS.SWITCH;
+            case 'ammeter': return COMPONENTS.AMMETER;
+            case 'voltmeter': return COMPONENTS.VOLTMETER;
+            default: return COMPONENTS.EMPTY;
+        }
+    }
+
+    function resetSimulationState() {
+        for(let y=0; y<GRID_H; y++) {
+            for(let x=0; x<GRID_W; x++) {
+                board[y][x].error = false;
+                board[y][x].active = false; // 通電状態
+                board[y][x].valueText = null;
+            }
+        }
+    }
+
+    function resetBoard() {
+        if(confirm('回路を全て消去しますか？')) {
+            for(let y=0; y<GRID_H; y++) {
+                for(let x=0; x<GRID_W; x++) {
+                    board[y][x] = { type: COMPONENTS.EMPTY, rotation: 0 };
+                }
+            }
+            renderGrid();
+            hideMessage();
+        }
+    }
+
+    /*
+     * SVG生成ロジック
+     */
+    function getComponentSVG(data, x, y) {
+        let svgContent = '';
+        let transform = `rotate(${data.rotation * 90} 20 20)`;
+        let glowClass = data.active ? `filter: drop-shadow(0 0 ${data.brightness || 5}px #ecc94b);` : '';
+        
+        // オートワイヤリングの計算（隣接セルとの接続をチェック）
+        // 導線(WIRE)の場合、隣接セルに部品があれば接続する見た目にする
+        if (data.type === COMPONENTS.WIRE) {
+            return getAutoWiredSVG(x, y);
+        }
+
+        switch(data.type) {
+            case COMPONENTS.BATTERY:
+                svgContent = `
+                    <line x1="0" y1="20" x2="18" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="22" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="18" y1="10" x2="18" y2="30" stroke="black" stroke-width="2"/>
+                    <line x1="22" y1="5" x2="22" y2="35" stroke="black" stroke-width="4"/>
+                    <text x="5" y="15" font-size="10" transform="${transform.includes('90') || transform.includes('270') ? 'rotate(-90 5 15)' : ''}">+</text>
+                `;
+                break;
+            case COMPONENTS.BULB:
+                svgContent = `
+                    <g style="${glowClass}">
+                        <circle cx="20" cy="20" r="10" stroke="black" stroke-width="2" fill="${data.active ? '#ffeb3b' : 'none'}"/>
+                        <line x1="13" y1="13" x2="27" y2="27" stroke="black" stroke-width="2"/>
+                        <line x1="27" y1="13" x2="13" y2="27" stroke="black" stroke-width="2"/>
+                    </g>
+                    <line x1="0" y1="20" x2="10" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="30" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                `;
+                break;
+            case COMPONENTS.RESISTOR:
+                svgContent = `
+                    <polyline points="0,20 5,20 10,10 15,30 20,10 25,30 30,10 35,20 40,20" stroke="black" stroke-width="2" fill="none"/>
+                `;
+                break;
+            case COMPONENTS.SWITCH:
+                // スイッチが開いているか閉じているか（今回は常に閉じて実験開始とする）
+                svgContent = `
+                    <line x1="0" y1="20" x2="12" y2="20" stroke="black" stroke-width="2"/>
+                    <circle cx="12" cy="20" r="2" fill="black"/>
+                    <line x1="12" y1="20" x2="28" y2="${data.rotation % 2 === 0 ? '20' : '20'}" stroke="black" stroke-width="2"/> 
+                    <circle cx="28" cy="20" r="2" fill="black"/>
+                    <line x1="28" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                `;
+                // スイッチのデザイン（閉じた状態）
+                break;
+            case COMPONENTS.AMMETER:
+                svgContent = `
+                    <circle cx="20" cy="20" r="12" stroke="black" stroke-width="2" fill="white"/>
+                    <text x="20" y="25" text-anchor="middle" font-weight="bold" font-size="14">A</text>
+                    <line x1="0" y1="20" x2="8" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="32" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                `;
+                break;
+            case COMPONENTS.VOLTMETER:
+                svgContent = `
+                    <circle cx="20" cy="20" r="12" stroke="black" stroke-width="2" fill="white"/>
+                    <text x="20" y="25" text-anchor="middle" font-weight="bold" font-size="14">V</text>
+                    <line x1="0" y1="20" x2="8" y2="20" stroke="black" stroke-width="2"/>
+                    <line x1="32" y1="20" x2="40" y2="20" stroke="black" stroke-width="2"/>
+                `;
+                break;
+        }
+
+        return `<svg viewBox="0 0 40 40" class="component-svg"><g transform="${transform}">${svgContent}</g></svg>`;
+    }
+
+    // 導線のオートタイル処理
+    function getAutoWiredSVG(x, y) {
+        // 上下左右に接続対象があるかチェック
+        const hasTop = y > 0 && board[y-1][x].type !== COMPONENTS.EMPTY;
+        const hasBottom = y < GRID_H-1 && board[y+1][x].type !== COMPONENTS.EMPTY;
+        const hasLeft = x > 0 && board[y][x-1].type !== COMPONENTS.EMPTY;
+        const hasRight = x < GRID_W-1 && board[y][x+1].type !== COMPONENTS.EMPTY;
+
+        let path = '';
+        const c = 20; // center
+
+        // 何も接続がない場合は横棒
+        if (!hasTop && !hasBottom && !hasLeft && !hasRight) {
+            path = `<line x1="0" y1="${c}" x2="40" y2="${c}" stroke="black" stroke-width="3"/>`;
+        } else {
+            // 中心から各方向へ線を引く
+            if (hasTop || (hasBottom && !hasLeft && !hasRight)) path += `<line x1="${c}" y1="0" x2="${c}" y2="${c}" stroke="black" stroke-width="3"/>`;
+            if (hasBottom || (hasTop && !hasLeft && !hasRight)) path += `<line x1="${c}" y1="${c}" x2="${c}" y2="40" stroke="black" stroke-width="3"/>`;
+            if (hasLeft || (hasRight && !hasTop && !hasBottom)) path += `<line x1="0" y1="${c}" x2="${c}" y2="${c}" stroke="black" stroke-width="3"/>`;
+            if (hasRight || (hasLeft && !hasTop && !hasBottom)) path += `<line x1="${c}" y1="${c}" x2="40" y2="${c}" stroke="black" stroke-width="3"/>`;
+            
+            // 接続点の丸
+            path += `<circle cx="${c}" cy="${c}" r="3" fill="black"/>`;
+        }
+
+        return `<svg viewBox="0 0 40 40" class="component-svg">${path}</svg>`;
+    }
+
+    /*
+     * シミュレーションロジック（改良版）
+     */
+    function runSimulation() {
+        resetSimulationState();
+        hideMessage();
+
+        // 1. 電源を探す
+        let batteries = [];
+        for(let y=0; y<GRID_H; y++) {
+            for(let x=0; x<GRID_W; x++) {
+                if (board[y][x].type === COMPONENTS.BATTERY) {
+                    batteries.push({x, y});
+                }
+            }
+        }
+
+        if (batteries.length === 0) {
+            showMessage("電源（電池）がありません。", "error");
+            return;
+        }
+
+        const battery = batteries[0];
+        
+        // 電池の向きに合わせてスタート位置とゴール位置を決める
+        // アイコン: 左(+) 右(-)  rotation 0
+        let startX = battery.x;
+        let startY = battery.y;
+        let targetX = battery.x;
+        let targetY = battery.y;
+
+        const rot = board[battery.y][battery.x].rotation;
+        if (rot === 0) startX--;       // 左へ出る
+        else if (rot === 1) startY--;  // 上へ出る
+        else if (rot === 2) startX++;  // 右へ出る
+        else if (rot === 3) startY++;  // 下へ出る
+
+        // -------------------------------------------------
+        // Step 1: ショート回路の検出 (抵抗なしで繋がっているか？)
+        // -------------------------------------------------
+        // 通れる部品: 導線, スイッチ, 電流計, 電池
+        // 通れない部品: 抵抗, 豆電球, 電圧計(常に絶縁), 空
+        let shortResult = findPath(startX, startY, targetX, targetY, {
+            allowedTypes: [COMPONENTS.WIRE, COMPONENTS.SWITCH, COMPONENTS.BATTERY, COMPONENTS.AMMETER],
+            ignoreTypes: [COMPONENTS.VOLTMETER, COMPONENTS.RESISTOR, COMPONENTS.BULB] 
+        });
+
+        if (shortResult.connected) {
+            // ショート発生！
+            // 電流計が含まれているかチェック
+            const hasAmmeter = shortResult.path.some(p => board[p.y][p.x].type === COMPONENTS.AMMETER);
+            
+            // エラー演出
+            shortResult.path.forEach(p => {
+                if(board[p.y][p.x].type === COMPONENTS.AMMETER || board[p.y][p.x].type === COMPONENTS.BATTERY) {
+                    board[p.y][p.x].error = true;
+                }
+            });
+
+            if (hasAmmeter) {
+                showMessage("接続ミス！電流計を並列につなぐとショートします（直列につなごう）。", "error");
+            } else {
+                showMessage("危険！回路がショートしています（抵抗がありません）。", "error");
+            }
+            renderGrid();
+            return;
+        }
+
+        // -------------------------------------------------
+        // Step 2: 正常回路の検出 (電圧計を通らずに成立するか？)
+        // -------------------------------------------------
+        // 通れる部品: 全て（ただし電圧計は絶縁体として無視）
+        let normalResult = findPath(startX, startY, targetX, targetY, {
+            allowedTypes: null, // 全部OK
+            ignoreTypes: [COMPONENTS.VOLTMETER] // 電圧計は通れない
+        });
+
+        if (normalResult.connected) {
+            // 正常に回路が成立
+            
+            // 抵抗計算
+            let resistance = calculateResistance(normalResult.path);
+            
+            // 念のため抵抗ゼロチェック（Step1で弾いているはずだが）
+            if (resistance === 0) {
+                showMessage("抵抗がありません。", "error");
+                return;
+            }
+
+            // 電流計算 (I = V/R)
+            let current = 3.0 / (resistance * 10);
+
+            // 通電状態の反映
+            normalResult.path.forEach(pos => {
+                let cell = board[pos.y][pos.x];
+                cell.active = true;
+                
+                if (cell.type === COMPONENTS.BULB) {
+                    cell.brightness = Math.min(20, current * 50); 
+                }
+                if (cell.type === COMPONENTS.AMMETER) {
+                    cell.valueText = current.toFixed(2) + "A";
+                }
+            });
+
+            // 電圧計の表示（並列になっているもの）
+            updateParallelVoltmeters(normalResult.path);
+
+            showMessage("回路成功！電流が流れています。", "success");
+            renderGrid();
+            return;
+        }
+
+        // -------------------------------------------------
+        // Step 3: 電圧計の直列接続ミス検出
+        // -------------------------------------------------
+        // Step 2で繋がらなかったが、電圧計を通れば繋がる場合
+        let voltmeterResult = findPath(startX, startY, targetX, targetY, {
+            allowedTypes: null,
+            ignoreTypes: [] // 電圧計も通ってよしとする
+        });
+
+        if (voltmeterResult.connected) {
+            // 電圧計のせいで回路が切れているとみなす
+            
+            // パス上の電圧計をエラー表示
+            voltmeterResult.path.forEach(p => {
+                if (board[p.y][p.x].type === COMPONENTS.VOLTMETER) {
+                    board[p.y][p.x].error = true;
+                }
+            });
+
+            showMessage("接続ミス！電圧計は「並列」につなごう（直列だと電気が流れません）。", "error");
+            renderGrid();
+            return;
+        }
+
+        // -------------------------------------------------
+        // Step 4: 断線
+        // -------------------------------------------------
+        showMessage("回路が繋がっていません。", "error");
+        renderGrid();
+    }
+
+    /*
+     * 汎用経路探索 (BFS/DFS)
+     * filterOptions: { allowedTypes: [], ignoreTypes: [] }
+     */
+    function findPath(x, y, targetX, targetY, filterOptions) {
+        let visited = new Set();
+        let queue = [];
+        
+        // 経路復元用に親情報を保存: map[key] = {x, y}
+        let parentMap = {};
+        
+        queue.push({x, y});
+        visited.add(`${x},${y}`);
+
+        while(queue.length > 0) {
+            let current = queue.shift(); // BFS
+            
+            // ゴール到達？
+            if (current.x === targetX && current.y === targetY) {
+                return { connected: true, path: reconstructPath(current, parentMap) };
+            }
+
+            // 上下左右
+            const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+            for (let d of dirs) {
+                let nx = current.x + d[0];
+                let ny = current.y + d[1];
+                let key = `${nx},${ny}`;
+
+                // 範囲外
+                if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) continue;
+                
+                // 訪問済み
+                if (visited.has(key)) continue;
+
+                // フィルタリング
+                let cell = board[ny][nx];
+                if (cell.type === COMPONENTS.EMPTY) continue;
+
+                // 禁止タイプチェック
+                if (filterOptions.ignoreTypes && filterOptions.ignoreTypes.includes(cell.type)) continue;
+
+                // 許可タイプチェック (もし指定があれば)
+                if (filterOptions.allowedTypes && !filterOptions.allowedTypes.includes(cell.type)) continue;
+
+                // 探索続行
+                visited.add(key);
+                parentMap[key] = current;
+                queue.push({x: nx, y: ny});
+            }
+        }
+        
+        return { connected: false, path: [] };
+    }
+
+    function reconstructPath(endNode, parentMap) {
+        let path = [];
+        let curr = endNode;
+        while(curr) {
+            path.push(curr);
+            let key = `${curr.x},${curr.y}`;
+            curr = parentMap[key];
+        }
+        return path;
+    }
+
+    function calculateResistance(path) {
+        let r = 0;
+        path.forEach(p => {
+            let type = board[p.y][p.x].type;
+            if (type === COMPONENTS.BULB || type === COMPONENTS.RESISTOR) {
+                r += 1; // 抵抗を1単位とする
+            }
+        });
+        return r;
+    }
+
+    // 並列に接続された電圧計を探して値を表示する
+    function updateParallelVoltmeters(mainPath) {
+        // 全ての電圧計を走査
+        for(let y=0; y<GRID_H; y++) {
+            for(let x=0; x<GRID_W; x++) {
+                if (board[y][x].type === COMPONENTS.VOLTMETER) {
+                    // メインパスに含まれていない場合
+                    if (!mainPath.some(p => p.x === x && p.y === y)) {
+                        // 隣接するセルがメインパスに含まれていれば「計測中」とみなす
+                        const neighbors = [
+                            {x:x, y:y-1}, {x:x, y:y+1}, {x:x-1, y:y}, {x:x+1, y:y}
+                        ];
+                        let connectedToCircuit = neighbors.some(n => 
+                            n.x >= 0 && n.x < GRID_W && n.y >= 0 && n.y < GRID_H &&
+                            mainPath.some(mp => mp.x === n.x && mp.y === n.y)
+                        );
+
+                        if (connectedToCircuit) {
+                            // 簡易表示: 3.0V固定（本来は測定箇所の電位差だが、教育的演出として）
+                            board[y][x].valueText = "3.0V";
+                            board[y][x].active = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /*
+     * UI・メッセージ表示
+     */
+    function showMessage(text, type) {
+        const msg = document.getElementById('message-area');
+        msg.innerText = text;
+        msg.className = type;
+        msg.style.display = 'block';
+    }
+
+    function hideMessage() {
+        document.getElementById('message-area').style.display = 'none';
+    }
+
+    // 初期実行
+    init();
+
+</script>
+</body>
+</html>
